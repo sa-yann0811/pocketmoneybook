@@ -1434,7 +1434,9 @@ function cleanMoney(o){
     var g=mnum(e.gross);
     d.income.push({id:mstr(e.id,30)||uid(),ym:ym,kind:e.kind==='賞与'?'賞与':'給与',gross:g,commute:Math.min(mnum(e.commute),g),
       sh:mnum(e.sh),tax:mnum(e.tax),res:mnum(e.res),other:mnum(e.other),
-      net:(e.net===null||e.net===undefined)?null:mnum(e.net),ts:mnum(e.ts,9e15)||Date.now()});
+      net:(e.net===null||e.net===undefined)?null:mnum(e.net),
+      hours:(function(h){h=Number(h);return isFinite(h)&&h>0?Math.min(Math.round(h*100)/100,744):0})(e.hours),
+      emp:mstr(e.emp,30).trim(),ts:mnum(e.ts,9e15)||Date.now()});
   });
   (Array.isArray(o.exp)?o.exp:[]).slice(0,20000).forEach(function(e){
     if(!e||typeof e!=='object')return;
@@ -1488,6 +1490,19 @@ function spouseDed(si,my){
   var b=[950000,1000000,1050000,1100000,1150000,1200000,1250000,1300000,1330000],i=0;
   while(i<8&&si>b[i])i++;
   return SPT[tier][i]*10000;
+}
+function wageOf(e){return e.kind==='給与'&&e.hours>0&&e.gross-e.commute>0?Math.round((e.gross-e.commute)/e.hours):0}
+function latestWage(){
+  var best=null;
+  M.income.forEach(function(e){if(!wageOf(e))return;if(!best||e.ym>best.ym||(e.ym===best.ym&&e.ts>best.ts))best=e});
+  return best?wageOf(best):0;
+}
+function fmtHours(h){var m=Math.round(h*60);return Math.floor(m/60)+':'+('0'+(m%60)).slice(-2)}
+function parseHours(v){
+  v=String(v||'').replace(/[０-９]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248)}).replace(/：/g,':').replace(/．/g,'.').trim();
+  var m=v.match(/^(\d{1,3}):(\d{1,2})$/);
+  if(m){var mi=+m[2];return mi<60?Math.min(+m[1]+mi/60,744):0}
+  var f=parseFloat(v);return (/^\d+(\.\d+)?$/.test(v)&&f>0)?Math.min(Math.round(f*100)/100,744):0;
 }
 function yearRows(y){return M.income.filter(function(e){return e.ym.slice(0,4)===String(y)})}
 function yearSum(y){
@@ -1711,22 +1726,30 @@ function tabInc(){
   var ySel=selOf('mi-y',years,y0,function(v){return v+'年'}),mSel=selOf('mi-m',[1,2,3,4,5,6,7,8,9,10,11,12],m0,function(v){return v+'月'});
   var fG=numIn('mi-g',ed&&ed.gross),fC=numIn('mi-c',ed&&ed.commute),fS=numIn('mi-s',ed&&ed.sh),fT=numIn('mi-t',ed&&ed.tax),
       fR=numIn('mi-r',ed&&ed.res),fO=numIn('mi-o',ed&&ed.other),fN=numIn('mi-n',ed&&ed.net!==null?ed.net:0,'空なら自動');
+  var fE=el('input',{id:'mi-e',type:'text',maxlength:'30',autocomplete:'off',placeholder:'例：保育園（なくてもOK）',value:ed?ed.emp:'',list:'mi-emps'});
+  var emps2=el('datalist',{id:'mi-emps'}),seenE={};
+  M.income.slice().sort(function(a,b){return b.ts-a.ts}).forEach(function(e){if(e.emp&&!seenE[e.emp]){seenE[e.emp]=1;emps2.append(el('option',{value:e.emp}))}});
+  var fH=el('input',{id:'mi-h',type:'text',autocomplete:'off',placeholder:'例：54:00 や 13.5（なくてもOK）',value:ed&&ed.hours?fmtHours(ed.hours):''});
   var prev=el('p',{class:'m-note'}),err=el('p',{class:'err',role:'alert'});
   function upd(){
     var g=parseAmt(fG.value),net=fN.value?parseAmt(fN.value):Math.max(0,g-parseAmt(fS.value)-parseAmt(fT.value)-parseAmt(fR.value)-parseAmt(fO.value));
-    prev.textContent='手取りの目安：'+yen(net);err.textContent='';
+    var h=parseHours(fH.value),w=(kind==='給与'&&h>0&&g-parseAmt(fC.value)>0)?Math.round((g-parseAmt(fC.value))/h):0;
+    prev.textContent='手取りの目安：'+yen(net)+(w?'　時給の目安：約'+yen(w):'');err.textContent='';
   }
-  [fG,fC,fS,fT,fR,fO,fN].forEach(function(f){f.addEventListener('input',upd)});
+  [fG,fC,fS,fT,fR,fO,fN,fH].forEach(function(f){f.addEventListener('input',upd)});
   ['給与','賞与'].forEach(function(k){
     kb[k]=el('button',{type:'button','aria-pressed':String(k===kind),onclick:function(){
-      kind=k;Object.keys(kb).forEach(function(x){kb[x].setAttribute('aria-pressed',String(x===kind))})}},k);
+      kind=k;Object.keys(kb).forEach(function(x){kb[x].setAttribute('aria-pressed',String(x===kind))});upd()}},k);
   });
   upd();
   var form=el('section',{class:'card'},
     el('h2',{},ed?'収入を直す':'収入を記録する'),
     el('div',{class:'field'},el('span',{class:'lab'},'種類'),el('div',{class:'vtog',role:'group','aria-label':'種類'},kb['給与'],kb['賞与'])),
-    el('div',{class:'m-two'},mfield('年',ySel,'mi-y'),mfield('月（支給された月）',mSel,'mi-m')),
+    mfield('勤め先',fE,'mi-e'),emps2,
+    el('div',{class:'m-two'},mfield('年',ySel,'mi-y'),mfield('月（お金が入った月）',mSel,'mi-m')),
+    el('p',{class:'m-note'},'明細の「◯月分」が翌月に入るときは、入った月を選んでね。年末の計算は、お金が入った年で数えるのが基本です。'),
     mfield('総支給額（円・税や保険料を引く前）',fG,'mi-g'),
+    mfield('働いた時間（わかれば）',fH,'mi-h'),
     el('details',{class:'opt',open:!!ed},
       el('summary',{},'内訳を入れる（年末の計算に使います）'),
       el('div',{class:'field'},
@@ -1734,16 +1757,17 @@ function tabInc(){
         mfield('社会保険料（円）',fS,'mi-s'),
         mfield('源泉所得税（円）',fT,'mi-t'),
         mfield('住民税（円）',fR,'mi-r'),
-        mfield('その他の引かれたもの（円）',fO,'mi-o'),
+        mfield('その他の引かれたもの（円・給食費、寮費など）',fO,'mi-o'),
         mfield('手取り（円・空なら自動で計算）',fN,'mi-n'))),
     prev,err,
     el('div',{class:'actions'},
       el('button',{class:'submit',style:'background:var(--hero-bg);color:var(--hero-ink)',type:'button',onclick:function(){
         var g=parseAmt(fG.value);if(!g){err.textContent='総支給額を入れてね';fG.focus();return}
-        var c=Math.min(parseAmt(fC.value),g);
+        var c=Math.min(parseAmt(fC.value),g),hrs=parseHours(fH.value);
+        if(fH.value.trim()&&!hrs){err.textContent='時間は、54:00 や 13.5 のように入れてね';fH.focus();return}
         var rec={id:ed?ed.id:uid(),ym:ySel.value+'-'+('0'+mSel.value).slice(-2),kind:kind,gross:g,commute:c,
           sh:parseAmt(fS.value),tax:parseAmt(fT.value),res:parseAmt(fR.value),other:parseAmt(fO.value),
-          net:fN.value?parseAmt(fN.value):null,ts:Date.now()};
+          net:fN.value?parseAmt(fN.value):null,hours:hrs,emp:fE.value.trim().slice(0,30),ts:Date.now()};
         if(ed)M.income[M.income.indexOf(ed)]=rec;else M.income.push(rec);
         saveMoney();mEditInc=null;mYear=+rec.ym.slice(0,4);toast(ed?'直したよ':'記録したよ');renderMoney();
       }},ed?'保存する':'記録する'),
@@ -1788,7 +1812,8 @@ function tabInc(){
   var ul=el('ul',{class:'m-list'});
   rows.forEach(function(e){
     ul.append(el('li',{class:'m-row'},
-      el('span',{class:'l'},el('b',{},(+e.ym.slice(5))+'月 '+e.kind),el('span',{},'手取り '+yen(incNet(e)))),
+      el('span',{class:'l'},el('b',{},(+e.ym.slice(5))+'月 '+e.kind+(e.emp?'（'+e.emp+'）':'')),
+        el('span',{},'手取り '+yen(incNet(e))+(e.hours?' ・'+fmtHours(e.hours)+(wageOf(e)?' ・時給約'+yen(wageOf(e)):''):''))),
       el('span',{class:'r'},yen(e.gross)),
       el('button',{class:'rb',type:'button',onclick:function(){mEditInc=e.id;renderMoney();window.scrollTo(0,0)}},'直す')));
   });
@@ -1888,6 +1913,11 @@ function wallSummary(w,st,info,compact){
     if(!st.over&&info.remain>0){
       var per=Math.floor((st.limit-st.cur)/info.remain);
       box.append(el('p',{class:'m-note'},'のこり'+info.remain+'か月は、月の平均を'+yen(Math.max(0,per))+'までにするとちょうどです。（賞与は入れていません）'));
+      var wage=latestWage();
+      if(wage&&per>0){
+        var pm=w.tax?per:per-Math.round(info.avgC),hrs=Math.floor(Math.max(0,pm)/wage);
+        box.append(el('p',{class:'m-note'},'いちばん新しい時給（約'+yen(wage)+'）なら、月に約'+hrs+'時間までです。時給が上がっても、記録した時間から自動で計算しなおします。'));
+      }
     }
   }else box.append(el('p',{class:'m-note'},'給与を記録すると、年末の見込みが出ます。'));
   if(!compact&&w.note)box.append(el('p',{class:'m-note'},w.note));
@@ -1909,6 +1939,15 @@ function tabYr(){
     kv('住民税（参考）',yen(s.res)),
     kv('手取りの合計',yen(s.net)),
     el('p',{class:'m-note'},'本物の源泉徴収票は、年末〜年明けに勤め先からもらえます。数字がちがうときは、そちらが正しいです。')));
+  var emps={};
+  yearRows(y).forEach(function(e){var k=e.emp||'（勤め先の名前なし）',o=emps[k]||(emps[k]={g:0,sh:0,tx:0});o.g+=e.gross-e.commute;o.sh+=e.sh;o.tx+=e.tax});
+  var ek=Object.keys(emps);
+  if(ek.length>1||(ek.length===1&&ek[0].indexOf('名前なし')<0)){
+    var ec=el('section',{class:'card'},el('h2',{},'勤め先べつ'));
+    ek.forEach(function(k){ec.append(el('p',{},el('b',{},k)),kv('支払金額',yen(emps[k].g),true),kv('社会保険料',yen(emps[k].sh),true),kv('源泉所得税',yen(emps[k].tx),true))});
+    ec.append(el('p',{class:'m-note'},'源泉徴収票は勤め先ごとにもらいます。'+(ek.length>1?'年の途中で勤め先が変わったときは、前の勤め先の源泉徴収票を新しい勤め先に出すと、年末調整でまとめてもらえることがあります（出さないときは確定申告）。くわしくは勤め先に聞いてね。':'')));
+    out.push(ec);
+  }
   var card=el('section',{class:'card'},
     el('h2',{},'年末調整の見込み（概算）'),
     el('p',{class:'m-big '+(est.diff>=0?'pos':'neg')},signed(est.diff)),
@@ -2043,8 +2082,8 @@ function tabSet(){
         var c=JSON.parse(JSON.stringify(M));c.pin=null;mSave('okozukai-money-'+today()+'.json',JSON.stringify(c,null,1));
       }},'バックアップを保存'),
       el('button',{class:'btn',type:'button',onclick:function(){
-        var L=['種類,年月,総支給,通勤手当,社会保険料,源泉所得税,住民税,その他控除,手取り'];
-        M.income.slice().sort(function(a,b){return a.ym<b.ym?-1:1}).forEach(function(e){L.push([e.kind,e.ym,e.gross,e.commute,e.sh,e.tax,e.res,e.other,incNet(e)].map(csvCell).join(','))});
+        var L=['種類,年月,勤め先,総支給,通勤手当,社会保険料,源泉所得税,住民税,その他控除,手取り,働いた時間,時給の目安'];
+        M.income.slice().sort(function(a,b){return a.ym<b.ym?-1:1}).forEach(function(e){L.push([e.kind,e.ym,e.emp,e.gross,e.commute,e.sh,e.tax,e.res,e.other,incNet(e),e.hours?fmtHours(e.hours):'',wageOf(e)||''].map(csvCell).join(','))});
         mSave('okozukai-income-'+today()+'.csv','﻿'+L.join('\n'));
       }},'収入をCSVで保存'),
       M.useExp?el('button',{class:'btn',type:'button',onclick:function(){
