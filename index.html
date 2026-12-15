@@ -1779,7 +1779,7 @@ function tabInc(){
   var ms=incMonths(mYear),pms=incMonths(mYear-1),hasPrev=pms.some(function(x){return x.n}),maxN=mYear===nowY?nowM:12;
   var cmp=el('section',{class:'card'},
     mnav(mYear+'年',function(){mYear--;renderMoney()},function(){mYear++;renderMoney()},false),
-    el('h2',{},'月ごとの比べっこ'));
+    el('h2',{},'月毎の比較'));
   var chart=el('div',{class:'m-chart',role:'img','aria-label':'月ごとの総支給と手取りの棒グラフ'}),mx=1;
   ms.forEach(function(x){mx=Math.max(mx,x.gross,x.net)});
   ms.forEach(function(x,i){
