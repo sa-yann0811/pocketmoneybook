@@ -1,6 +1,6 @@
 {
-  "name": "お小遣い帳",
-  "short_name": "お小遣い帳",
+  "name": "Money note",
+  "short_name": "Money note",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
