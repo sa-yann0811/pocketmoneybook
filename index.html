@@ -1203,12 +1203,12 @@ function renderSettings(){
   var canSave=!!dl;
   var bBackup=el('button',{class:'btn',type:'button',disabled:!canSave,onclick:function(){exportJson()}},'バックアップを保存');
   var bCsv=el('button',{class:'btn',type:'button',disabled:!canSave,onclick:function(){exportCsv()}},'表（CSV）で保存');
-  var fileIn=el('input',{class:'file',id:'restoreFile',type:'file',accept:'.json,application/json',onchange:function(ev){
+  var fileIn=el('input',{class:'file',id:'restoreFile',type:'file',onchange:function(ev){
     var f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;
     var rd=new FileReader();
     rd.onload=function(){
-      var s=null;try{s=cleanState(JSON.parse(String(rd.result)))}catch(e){}
-      if(!s){toast('このファイルは読みこめませんでした');return}
+      var s=null,raw=null;try{raw=JSON.parse(String(rd.result));s=cleanState(raw)}catch(e){}
+      if(!s){toast(raw&&Array.isArray(raw.income)?'これは「お金ノート」のバックアップです。お金ノートの設定から戻してね':'このファイルは読みこめませんでした');return}
       pendingRestore=s;renderSettings();
     };
     rd.onerror=function(){toast('読みこめませんでした')};
@@ -2067,11 +2067,11 @@ function tabSet(){
       el('button',{type:'button','aria-pressed':String(!M.useExp),onclick:function(){M.useExp=false;if(mTab==='exp')mTab='sum';saveMoney();renderMoney()}},'つかわない')),
     el('p',{class:'m-note'},'「つかわない」にしても、いままでのメモは消えません。')));
   /* バックアップ */
-  var fileIn=el('input',{class:'file',id:'m-restore',type:'file',accept:'.json,application/json',onchange:function(ev){
+  var fileIn=el('input',{class:'file',id:'m-restore',type:'file',onchange:function(ev){
     var f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;
     var rd=new FileReader();
-    rd.onload=function(){var d=null;try{d=cleanMoney(JSON.parse(String(rd.result)))}catch(e){}
-      if(!d||(!d.income.length&&!d.exp.length)){toast('このファイルは読みこめませんでした');return}
+    rd.onload=function(){var d=null,raw=null;try{raw=JSON.parse(String(rd.result));d=cleanMoney(raw)}catch(e){}
+      if(!d||(!d.income.length&&!d.exp.length)){toast(raw&&Array.isArray(raw.entries)?'これは家族ノート（お小遣い）のバックアップです。ふつうの設定から戻してね':'このファイルは読みこめませんでした（お金ノートのバックアップではないかも）');return}
       mPendingRestore=d;renderMoney()};
     rd.onerror=function(){toast('読みこめませんでした')};rd.readAsText(f);
   }});
