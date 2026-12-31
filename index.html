@@ -814,6 +814,15 @@ function arm(btn,armedLabel,action){
     }else{clearTimeout(t);armed=false;btn.textContent=orig;btn.classList.remove('armed');action()}
   });
 }
+var BKEY='okozukai-backup-v1';
+function lastBackupAt(){try{var n=Number(localStorage.getItem(BKEY));return n>0?n:0}catch(e){return 0}}
+function backupStatusText(){
+  var t=lastBackupAt();
+  if(!t)return '最後のバックアップ：まだ保存していません。ときどき保存しておくと安心です。';
+  var d=new Date(t);
+  var label=d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日';
+  return '最後のバックアップ：'+label+(Date.now()-t>=30*24*60*60*1000?'（30日以上過ぎています。保存しておくと安心です）':'');
+}
 
 /* ---------- 表示 ---------- */
 function renderPeople(){
@@ -1202,6 +1211,7 @@ function renderSettings(){
 
   var canSave=!!dl;
   var bBackup=el('button',{class:'btn',type:'button',disabled:!canSave,onclick:function(){exportJson()}},'バックアップを保存');
+  var backupStatus=el('p',{},backupStatusText());
   var bCsv=el('button',{class:'btn',type:'button',disabled:!canSave,onclick:function(){exportCsv()}},'表（CSV）で保存');
   var fileIn=el('input',{class:'file',id:'restoreFile',type:'file',onchange:function(ev){
     var f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;
@@ -1240,13 +1250,29 @@ function renderSettings(){
   }else if(fam.code){
     var forget=el('button',{class:'dbtn',type:'button'},'この端末を家族ノートからはずす');
     arm(forget,'ほんとうにはずす？',function(){fam={};saveFam();location.reload()});
+    var forgetClear=el('button',{class:'dbtn',type:'button'},'はずして、この端末の記録も消す');
+    arm(forgetClear,'ほんとうに消してはずす？',function(){
+      try{localStorage.removeItem(KEY);localStorage.removeItem('okozukai-prefs-v1');localStorage.removeItem(BKEY)}catch(e){}
+      fam={};saveFam();location.reload();
+    });
+    var codeShown=false,codeTimer=null;
+    var codeText=el('p',{class:'code',text:'••••-••••-••••-••••-••••-••••'});
+    var codeToggle=el('button',{class:'chip',type:'button','aria-pressed':'false',onclick:function(){
+      codeShown=!codeShown;
+      codeText.textContent=codeShown?showCode(fam.code):'••••-••••-••••-••••-••••-••••';
+      codeToggle.textContent=codeShown?'隠す':'表示する';
+      codeToggle.setAttribute('aria-pressed',String(codeShown));
+      clearTimeout(codeTimer);
+      if(codeShown)codeTimer=setTimeout(function(){if(codeShown)codeToggle.click()},30000);
+    }},'表示する');
     famBlock=el('div',{class:'field'},el('span',{class:'lab'},'家族ノート'),
       el('p',{},'この端末の使い方：'+(role==='child'?'こども':'保護者')),
       role==='guardian'?el('div',{class:'field'},
         el('span',{class:'lab'},'家族コード（人には見せないでね）'),
-        el('p',{class:'code',text:showCode(fam.code)}),
-        el('div',{class:'inline'},el('button',{class:'chip',type:'button',onclick:function(){copyText(fam.code)}},'コピー'))):null,
-      el('div',{class:'inline'},forget));
+        codeText,
+        el('div',{class:'inline'},codeToggle,el('button',{class:'chip',type:'button',onclick:function(){copyText(fam.code)}},'コピー'))):null,
+      el('p',{},'「はずすだけ」では、記録はこの端末に残ります。記録も消しても、家族ノート側のデータと保護者のお金ノートは消えません。'),
+      el('div',{class:'inline'},forget,forgetClear));
   }else{
     famBlock=el('div',{class:'field'},el('span',{class:'lab'},'家族でつなぐ'),
       el('p',{},'今は、この端末だけに保存しています。'),
@@ -1264,6 +1290,7 @@ function renderSettings(){
       famBlock,
       el('hr'),
       el('p',{},'大きくなって表計算で見たいときは、CSVが使えます。'),
+      backupStatus,
       el('div',{class:'inline'},bBackup,bCsv));
     return;
   }
@@ -1283,6 +1310,7 @@ function renderSettings(){
     el('div',{class:'field'},el('label',{for:'newName'},'ノートを増やす（きょうだいなど）'),el('div',{class:'inline'},newName,addBtn)),
     el('hr'),
     el('p',{},'記録はこの端末のブラウザにあります。機種変更やブラウザのお掃除の前に、バックアップを保存しておくと安心です。大きくなって表計算で見たいときは、CSVが使えます。'),
+    backupStatus,
     el('div',{class:'inline'},bBackup,bCsv,bRestore,fileIn)
   );
   if(pendingRestore){
@@ -1297,11 +1325,14 @@ function renderSettings(){
 }
 
 async function saveFile(name,data){
-  if(!dl){toast('この画面では保存できません');return}
-  try{await dl.save({filename:name,data:data});toast('保存したよ')}
-  catch(e){if(!e||e.code!=='declined')toast('保存できませんでした')}
+  if(!dl){toast('この画面では保存できません');return false}
+  try{await dl.save({filename:name,data:data});toast('保存したよ');return true}
+  catch(e){if(!e||e.code!=='declined')toast('保存できませんでした');return false}
 }
-function exportJson(){saveFile('okozukai-backup-'+today()+'.json',JSON.stringify(S,null,1))}
+async function exportJson(){
+  var ok=await saveFile('okozukai-backup-'+today()+'.json',JSON.stringify(S,null,1));
+  if(ok){try{localStorage.setItem(BKEY,String(Date.now()))}catch(e){}renderSettings()}
+}
 function exportCsv(){
   function q(v){return '"'+String(v).replace(/"/g,'""')+'"'}
   var rows=[['日付','名前','もらった/使った','カテゴリ','金額','メモ','残り'].map(q).join(',')];
