@@ -814,10 +814,10 @@ function arm(btn,armedLabel,action){
     }else{clearTimeout(t);armed=false;btn.textContent=orig;btn.classList.remove('armed');action()}
   });
 }
-var BKEY='okozukai-backup-v1';
-function lastBackupAt(){try{var n=Number(localStorage.getItem(BKEY));return n>0?n:0}catch(e){return 0}}
-function backupStatusText(){
-  var t=lastBackupAt();
+var BKEY='okozukai-backup-v1',MBKEY='okozukai-money-backup-v1';
+function lastBackupAt(key){try{var n=Number(localStorage.getItem(key||BKEY));return n>0?n:0}catch(e){return 0}}
+function backupStatusText(key){
+  var t=lastBackupAt(key);
   if(!t)return '最後のバックアップ：まだ保存していません。ときどき保存しておくと安心です。';
   var d=new Date(t);
   var label=d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日';
@@ -2027,8 +2027,8 @@ function tabYr(){
 
 /* ---------- 設定 ---------- */
 function mSave(name,text,type){
-  if(!dl){toast('この画面では保存ボタンが使えません');return}
-  dl.save({filename:name,data:text}).then(function(){toast('保存したよ')},function(){toast('保存できませんでした')});
+  if(!dl){toast('この画面では保存ボタンが使えません');return Promise.resolve(false)}
+  return dl.save({filename:name,data:text}).then(function(){toast('保存したよ');return true},function(){toast('保存できませんでした');return false});
 }
 function csvCell(v){v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function tabSet(){
@@ -2108,9 +2108,12 @@ function tabSet(){
   }});
   var bk=el('section',{class:'card'},el('h2',{},'バックアップ'),
     el('p',{class:'m-note'},'機種変更やブラウザのお掃除の前に保存しておくと安心です。ロックのPINは、ファイルに入りません。'),
+    el('p',{class:'m-note'},backupStatusText(MBKEY)),
     el('div',{class:'inline',style:'display:flex;gap:8px;flex-wrap:wrap'},
-      el('button',{class:'btn',type:'button',onclick:function(){
-        var c=JSON.parse(JSON.stringify(M));c.pin=null;mSave('okozukai-money-'+today()+'.json',JSON.stringify(c,null,1));
+      el('button',{class:'btn',type:'button',onclick:async function(){
+        var c=JSON.parse(JSON.stringify(M));c.pin=null;
+        var ok=await mSave('okozukai-money-'+today()+'.json',JSON.stringify(c,null,1));
+        if(ok){try{localStorage.setItem(MBKEY,String(Date.now()))}catch(e){}renderMoney()}
       }},'バックアップを保存'),
       el('button',{class:'btn',type:'button',onclick:function(){
         var L=['種類,年月,勤め先,総支給,通勤手当,社会保険料,源泉所得税,住民税,その他控除,手取り,働いた時間,時給の目安'];
