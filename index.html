@@ -134,6 +134,9 @@ h2{font-size:16px;margin:0;font-weight:700}
 .hbtn.main{background:var(--hero-ink);color:var(--hero-bg);border-color:var(--hero-ink);font-weight:700}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:14px}
+.oto-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.oto-total{font-size:26px;font-weight:700;color:var(--in)}
+.oto-form{display:flex;flex-direction:column;gap:12px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seg button{min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:700;font-size:17px}
 .seg button[data-t="in"][aria-pressed="true"]{background:var(--in);border-color:var(--in);color:var(--on-in)}
@@ -338,6 +341,8 @@ form[data-type="out"] .submit{background:var(--out);color:var(--on-out)}
 
   <section class="hero" id="hero" aria-label="今のお金"></section>
 
+  <section class="card" id="otoshidama" aria-label="お年玉の記録"></section>
+
   <section class="card" id="formCard" aria-labelledby="fh">
     <h2 id="fh">記録する</h2>
     <form id="form" data-type="out" autocomplete="off" novalidate>
@@ -396,7 +401,7 @@ form[data-type="out"] .submit{background:var(--out);color:var(--on-out)}
 var KEY='okozukai-v1';
 var CATS={
   out:['食べ物・おやつ','遊び・ゲーム','本・文具','おしゃれ・服','乗り物','友だち','趣味','その他'],
-  in:['お小遣い','お年玉','お祝い','お手伝い・バイト','その他']
+  in:['お小遣い','お年玉から','お祝い','お手伝い・バイト','その他']
 };
 var LEGACY={'たべもの・おやつ':'食べ物・おやつ','あそび・ゲーム':'遊び・ゲーム','本・ぶんぐ':'本・文具','おしゃれ・ふく':'おしゃれ・服','のりもの':'乗り物','ともだち':'友だち','しゅみ':'趣味','おこづかい':'お小遣い','おてつだい・バイト':'お手伝い・バイト'};
 var WD=['日','月','火','水','木','金','土'];
@@ -561,6 +566,7 @@ function cleanState(raw){
     var cat=String(e.cat||'その他').slice(0,20);
     var o={id:typeof e.id==='string'?e.id:uid(),pid:e.pid,date:e.date,type:e.type,amt:amt,cat:LEGACY[cat]||cat,memo:String(e.memo||'').slice(0,40),ts:Number(e.ts)||0};
     if(e.s)o.s=true;
+    if(e.hold)o.hold=true;
     entries.push(o);
   });
   var cur=ids[raw.cur]?raw.cur:people[0].id;
@@ -588,6 +594,7 @@ var S=load()||sampleState();
 })();
 var viewMonth=today().slice(0,7);
 var fType='out',fCat=null,editId=null,goalEdit=false,settingsOpen=false,pendingRestore=null,view='list',selDay=null;
+var otoOpen=false,otoEditId=null;
 var defaultDate=today();
 var dl=makeDl();
 
@@ -600,11 +607,11 @@ function personDoc(p){
   if(g&&p.goal.by)g.by=p.goal.by;
   return {name:p.name,start:p.start,color:p.color||null,goal:g,ts:p.ts||0};
 }
-function entryDoc(e){return {pid:e.pid,date:e.date,type:e.type,amt:e.amt,cat:e.cat,memo:e.memo,ts:e.ts}}
+function entryDoc(e){var d={pid:e.pid,date:e.date,type:e.type,amt:e.amt,cat:e.cat,memo:e.memo,ts:e.ts};if(e.hold)d.hold=true;return d}
 function stateFrom(pd,ed){
   var raw={v:1,cur:S.cur,furi:S.furi!==false,people:[],entries:[]};
   Object.keys(pd).forEach(function(id){var d=pd[id]||{};raw.people.push({id:id,name:d.name,start:d.start,color:d.color,goal:d.goal,ts:d.ts})});
-  Object.keys(ed).forEach(function(id){var d=ed[id]||{};raw.entries.push({id:id,pid:d.pid,date:d.date,type:d.type,amt:d.amt,cat:d.cat,memo:d.memo,ts:d.ts})});
+  Object.keys(ed).forEach(function(id){var d=ed[id]||{};raw.entries.push({id:id,pid:d.pid,date:d.date,type:d.type,amt:d.amt,cat:d.cat,memo:d.memo,ts:d.ts,hold:d.hold})});
   return cleanState(raw);
 }
 function storeHasPeople(){return Object.keys(rdocs.people).length>0}
@@ -782,7 +789,7 @@ async function initShared(){
 function cur(){return S.people.filter(function(p){return p.id===S.cur})[0]||S.people[0]}
 function balanceOf(pid){
   var p=S.people.filter(function(x){return x.id===pid})[0];var b=p.start;
-  S.entries.forEach(function(e){if(e.pid===pid)b+=e.type==='in'?e.amt:-e.amt});
+  S.entries.forEach(function(e){if(e.pid===pid&&!e.hold)b+=e.type==='in'?e.amt:-e.amt});
   return b;
 }
 function sorted(pid){
@@ -931,7 +938,7 @@ function copyText(t){
 
 function monthSums(pid,m){
   var i=0,o=0;
-  S.entries.forEach(function(e){if(e.pid===pid&&e.date.indexOf(m)===0){if(e.type==='in')i+=e.amt;else o+=e.amt}});
+  S.entries.forEach(function(e){if(e.pid===pid&&!e.hold&&e.date.indexOf(m)===0){if(e.type==='in')i+=e.amt;else o+=e.amt}});
   return {i:i,o:o};
 }
 function daysUntil(ds){
@@ -1045,6 +1052,68 @@ function buildCal(list){
   return g;
 }
 
+function renderOtoshidama(){
+  var p=cur(),box=$('#otoshidama'),year=today().slice(0,4);
+  box.replaceChildren();
+  var list=S.entries.filter(function(e){return e.pid===p.id&&e.hold&&e.date.indexOf(year)===0})
+    .sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.ts-a.ts});
+  var total=list.reduce(function(n,e){return n+e.amt},0);
+  box.append(
+    el('div',{class:'oto-head'},el('h2',{},'🧧 '+year+'年のお年玉'),el('span',{class:'oto-total num',text:'合計 '+yen(total)})),
+    el('p',{class:'sub'},'ここは、もらったお年玉の記録だよ。お財布のお金には、まだ入っていないよ。お財布に入れた分は、下の「記録する」で「もらった／お年玉から」として記入してね。'));
+  if(list.length){
+    var ul=el('ul',{class:'list'});
+    list.forEach(function(e){
+      ul.append(el('li',{class:'row'},
+        el('button',{class:'rbtn',type:'button',disabled:readOnly,onclick:function(){otoEditId=e.id;otoOpen=true;renderOtoshidama()}},
+          el('span',{class:'r-main'},e.memo?el('span',{'data-user':'1',text:e.memo+'から'}):el('span',{class:'r-memo'},'だれからかは書いていないよ')),
+          el('span',{class:'r-amt in',text:'¥'+e.amt.toLocaleString('ja-JP')}))));
+    });
+    box.append(ul);
+  }else{
+    box.append(el('p',{class:'empty'},'今年のお年玉は、まだ記録されていないよ。'));
+  }
+  if(readOnly)return;
+  if(!otoOpen){
+    box.append(el('div',{class:'actions'},
+      el('button',{class:'btn',type:'button',onclick:function(){otoEditId=null;otoOpen=true;renderOtoshidama()}},'＋ お年玉を記録する'),
+      el('button',{class:'btn',type:'button',onclick:function(){
+        resetForm();setType('in');fCat='お年玉から';renderCats();
+        $('#formCard').scrollIntoView({block:'center'});$('#amt').focus({preventScroll:true});
+      }},'お財布に入れた分を記録する')));
+    return;
+  }
+  var ed=otoEditId?S.entries.filter(function(e){return e.id===otoEditId})[0]:null;
+  var amtIn=el('input',{id:'otoAmt',type:'text',inputmode:'numeric',placeholder:'0',value:ed?String(ed.amt):''});
+  var fromIn=el('input',{id:'otoFrom',type:'text',maxlength:'40',placeholder:'れい：おじいちゃん',value:ed?ed.memo:''});
+  var dateIn=el('input',{id:'otoDate',type:'date',value:ed?ed.date:today(),max:today()});
+  var err=el('p',{class:'err',role:'alert'});
+  var form=el('form',{class:'oto-form',onsubmit:function(ev){
+    ev.preventDefault();
+    var amt=parseAmt(amtIn.value),date=dateIn.value||today();
+    if(!amt){err.textContent='金額を入れてね';amtIn.focus();return}
+    if(amt>MAXAMT){err.textContent='9,999,999円までにしてね';return}
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){err.textContent='日付を入れてね';return}
+    var memo=fromIn.value.trim().replace(/から$/,'').slice(0,40);
+    if(ed){ed.amt=amt;ed.memo=memo;ed.date=date}
+    else S.entries.push({id:uid(),pid:p.id,date:date,type:'in',amt:amt,cat:'お年玉',memo:memo,ts:Date.now(),hold:true});
+    otoOpen=false;otoEditId=null;
+    commit(ed?'お年玉を直したよ':'お年玉を記録したよ');
+  }},
+    el('div',{class:'field'},el('label',{for:'otoAmt'},'いくらもらった？（円）'),amtIn),
+    el('div',{class:'field'},el('label',{for:'otoFrom'},'だれから？（書かなくてもOK）'),fromIn),
+    el('div',{class:'field'},el('label',{for:'otoDate'},'日付'),dateIn),
+    err,
+    el('div',{class:'actions'},
+      el('button',{class:'btn',type:'submit'},ed?'直す':'記録する'),
+      el('button',{class:'btn',type:'button',onclick:function(){otoOpen=false;otoEditId=null;renderOtoshidama()}},'やめる'),
+      ed?(function(){var b=el('button',{class:'dbtn',type:'button'},'消す');arm(b,'ほんとうに消す？',function(){
+        S.entries=S.entries.filter(function(e){return e.id!==ed.id});otoOpen=false;otoEditId=null;commit('消したよ');
+      });return b})():null));
+  box.append(form);
+  setTimeout(function(){amtIn.focus()},0);
+}
+
 function renderLedger(){
   var p=cur(),box=$('#ledger');box.replaceChildren();
   var thisMonth=today().slice(0,7);
@@ -1058,8 +1127,8 @@ function renderLedger(){
     el('button',{type:'button','aria-pressed':String(view==='cal'),onclick:function(){view='cal';renderLedger()}},'カレンダー')));
 
   var run=p.start,bal={};
-  sorted(p.id).forEach(function(e){run+=e.type==='in'?e.amt:-e.amt;bal[e.id]=run});
-  var monthList=S.entries.filter(function(e){return e.pid===p.id&&e.date.indexOf(viewMonth)===0});
+  sorted(p.id).forEach(function(e){if(!e.hold)run+=e.type==='in'?e.amt:-e.amt;bal[e.id]=run});
+  var monthList=S.entries.filter(function(e){return e.pid===p.id&&!e.hold&&e.date.indexOf(viewMonth)===0});
   if(view==='cal')box.append(buildCal(monthList));
   if(selDay)box.append(el('div',{class:'dayfilter'},
     el('span',{text:dayLabel(selDay)+'だけ見ています'}),
@@ -1339,8 +1408,8 @@ function exportCsv(){
   S.people.forEach(function(p){
     var run=p.start;
     sorted(p.id).forEach(function(e){
-      run+=e.type==='in'?e.amt:-e.amt;
-      rows.push([e.date,p.name,e.type==='in'?'もらった':'使った',e.cat,e.amt,e.memo,run].map(q).join(','));
+      if(!e.hold)run+=e.type==='in'?e.amt:-e.amt;
+      rows.push([e.date,p.name,e.hold?'お年玉（記録）':e.type==='in'?'もらった':'使った',e.cat,e.amt,e.memo,run].map(q).join(','));
     });
   });
   saveFile('okozukai-'+today()+'.csv','﻿'+rows.join('\r\n'));
@@ -1363,13 +1432,14 @@ function render(live){
   applyColor(ov?null:cur().color);
   if(!cover){
     $('#overview').hidden=!ov;
-    ['#hero','#formCard','#ledger'].forEach(function(q){$(q).hidden=ov});
+    ['#hero','#otoshidama','#formCard','#ledger'].forEach(function(q){$(q).hidden=ov});
     $('#banner').hidden=!S.sample||ov;
     renderCodeBanner();
     renderPeople();
     if(ov){renderOverview();$('#breakdown').hidden=true}
     else{
       if(!(live&&goalEdit))renderHero();
+      if(!live||!otoOpen)renderOtoshidama();
       renderLedger();renderBreakdown();
     }
     var ae=document.activeElement;
